@@ -1,0 +1,226 @@
+2026-02-08 17:28:59 | ERROR | Task exception was never retrieved
+future: <Task finished name='Task-1' coro=<main() done, defined at E:\short_bot\webpage\project_bot\backend\main.py:826> exception=SystemExit(1)>
+Traceback (most recent call last):
+  File "C:\Users\amank\AppData\Local\Programs\Python\Python312\Lib\site-packages\uvicorn\server.py", line 160, in startup
+    server = await loop.create_server(
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\amank\AppData\Local\Programs\Python\Python312\Lib\asyncio\base_events.py", line 1572, in create_server
+    raise OSError(err.errno, msg) from None
+OSError: [Errno 10048] error while attempting to bind on address ('0.0.0.0', 8000): only one usage of each socket address (protocol/network address/port) is normally permitted
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "E:\short_bot\webpage\project_bot\backend\main.py", line 842, in <module>
+    asyncio.run(main())
+  File "C:\Users\amank\AppData\Local\Programs\Python\Python312\Lib\asyncio\runners.py", line 193, in run
+    with Runner(debug=debug, loop_factory=loop_factory) as runner:
+  File "C:\Users\amank\AppData\Local\Programs\Python\Python312\Lib\asyncio\runners.py", line 62, in __exit__
+    self.close()
+  File "C:\Users\amank\AppData\Local\Programs\Python\Python312\Lib\asyncio\runners.py", line 70, in close
+    _cancel_all_tasks(loop)
+  File "C:\Users\amank\AppData\Local\Programs\Python\Python312\Lib\asyncio\runners.py", line 205, in _cancel_all_tasks
+    loop.run_until_complete(tasks.gather(*to_cancel, return_exceptions=True))
+  File "C:\Users\amank\AppData\Local\Programs\Python\Python312\Lib\asyncio\base_events.py", line 674, in run_until_complete
+    self.run_forever()
+  File "C:\Users\amank\AppData\Local\Programs\Python\Python312\Lib\asyncio\windows_events.py", line 322, in run_forever
+    super().run_forever()
+  File "C:\Users\amank\AppData\Local\Programs\Python\Python312\Lib\asyncio\base_events.py", line 641, in run_forever
+    self._run_once()
+  File "C:\Users\amank\AppData\Local\Programs\Python\Python312\Lib\asyncio\base_events.py", line 1987, in _run_once
+    handle._run()
+  File "C:\Users\amank\AppData\Local\Programs\Python\Python312\Lib\asyncio\events.py", line 88, in _run
+    self._context.run(self._callback, *self._args)
+  File "E:\short_bot\webpage\project_bot\backend\main.py", line 837, in main
+    await asyncio.gather(
+  File "C:\Users\amank\AppData\Local\Programs\Python\Python312\Lib\asyncio\runners.py", line 194, in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+  File "C:\Users\amank\AppData\Local\Programs\Python\Python312\Lib\asyncio\runners.py", line 118, in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\amank\AppData\Local\Programs\Python\Python312\Lib\asyncio\base_events.py", line 674, in run_until_complete
+    self.run_forever()
+  File "C:\Users\amank\AppData\Local\Programs\Python\Python312\Lib\asyncio\windows_events.py", line 322, in run_forever
+    super().run_forever()
+  File "C:\Users\amank\AppData\Local\Programs\Python\Python312\Lib\asyncio\base_events.py", line 641, in run_forever
+    self._run_once()
+  File "C:\Users\amank\AppData\Local\Programs\Python\Python312\Lib\asyncio\base_events.py", line 1987, in _run_once
+    handle._run()
+  File "C:\Users\amank\AppData\Local\Programs\Python\Python312\Lib\asyncio\events.py", line 88, in _run
+    self._context.run(self._callback, *self._args)
+  File "C:\Users\amank\AppData\Local\Programs\Python\Python312\Lib\site-packages\uvicorn\server.py", line 78, in serve
+    await self.startup(sockets=sockets)
+  File "C:\Users\amank\AppData\Local\Programs\Python\Python312\Lib\site-packages\uvicorn\server.py", line 170, in startup
+    sys.exit(1)
+SystemExit: 1
+2026-02-08 17:40:17 | ERROR | Task exception was never retrieved
+future: <Task finished name='Task-69' coro=<send_message() done, defined at E:\short_bot\webpage\project_bot\backend\telegram_message.py:26> exception=FileNotFoundError(2, 'No such file or directory')>
+Traceback (most recent call last):
+  File "E:\short_bot\webpage\project_bot\backend\telegram_message.py", line 28, in send_message
+    chat_id = get_chat_id()
+              ^^^^^^^^^^^^^
+  File "E:\short_bot\webpage\project_bot\backend\telegram_message.py", line 17, in get_chat_id
+    with open(filename, "r") as f:
+         ^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'user_data/user_data.txt'
+2026-02-08 17:40:32 | ERROR | Task exception was never retrieved
+future: <Task finished name='Task-73' coro=<send_message() done, defined at E:\short_bot\webpage\project_bot\backend\telegram_message.py:26> exception=FileNotFoundError(2, 'No such file or directory')>
+Traceback (most recent call last):
+  File "E:\short_bot\webpage\project_bot\backend\telegram_message.py", line 28, in send_message
+    chat_id = get_chat_id()
+              ^^^^^^^^^^^^^
+  File "E:\short_bot\webpage\project_bot\backend\telegram_message.py", line 17, in get_chat_id
+    with open(filename, "r") as f:
+         ^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'user_data/user_data.txt'
+2026-02-08 17:47:22 | ERROR | Task exception was never retrieved
+future: <Task finished name='Task-239' coro=<send_message() done, defined at E:\short_bot\webpage\project_bot\backend\telegram_message.py:26> exception=FileNotFoundError(2, 'No such file or directory')>
+Traceback (most recent call last):
+  File "E:\short_bot\webpage\project_bot\backend\telegram_message.py", line 28, in send_message
+    chat_id = get_chat_id()
+              ^^^^^^^^^^^^^
+  File "E:\short_bot\webpage\project_bot\backend\telegram_message.py", line 17, in get_chat_id
+    with open(filename, "r") as f:
+         ^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'user_data/user_data.txt'
+2026-02-08 17:47:24 | ERROR | Task exception was never retrieved
+future: <Task finished name='Task-243' coro=<send_message() done, defined at E:\short_bot\webpage\project_bot\backend\telegram_message.py:26> exception=FileNotFoundError(2, 'No such file or directory')>
+Traceback (most recent call last):
+  File "E:\short_bot\webpage\project_bot\backend\telegram_message.py", line 28, in send_message
+    chat_id = get_chat_id()
+              ^^^^^^^^^^^^^
+  File "E:\short_bot\webpage\project_bot\backend\telegram_message.py", line 17, in get_chat_id
+    with open(filename, "r") as f:
+         ^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'user_data/user_data.txt'
+2026-02-10 13:18:05 | ERROR | Task exception was never retrieved
+future: <Task finished name='Task-45' coro=<send_message() done, defined at E:\short_bot\webpage\project_bot\backend\telegram_message.py:26> exception=FileNotFoundError(2, 'No such file or directory')>
+Traceback (most recent call last):
+  File "E:\short_bot\webpage\project_bot\backend\telegram_message.py", line 28, in send_message
+    chat_id = get_chat_id()
+              ^^^^^^^^^^^^^
+  File "E:\short_bot\webpage\project_bot\backend\telegram_message.py", line 17, in get_chat_id
+    with open(filename, "r") as f:
+         ^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'user_data/user_data.txt'
+2026-02-10 13:18:33 | ERROR | Task exception was never retrieved
+future: <Task finished name='Task-57' coro=<send_message() done, defined at E:\short_bot\webpage\project_bot\backend\telegram_message.py:26> exception=FileNotFoundError(2, 'No such file or directory')>
+Traceback (most recent call last):
+  File "E:\short_bot\webpage\project_bot\backend\telegram_message.py", line 28, in send_message
+    chat_id = get_chat_id()
+              ^^^^^^^^^^^^^
+  File "E:\short_bot\webpage\project_bot\backend\telegram_message.py", line 17, in get_chat_id
+    with open(filename, "r") as f:
+         ^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'user_data/user_data.txt'
+2026-02-10 21:50:51 | ERROR | Task exception was never retrieved
+future: <Task finished name='Task-25' coro=<send_message() done, defined at E:\short_bot\webpage\project_bot\backend\telegram_message.py:26> exception=FileNotFoundError(2, 'No such file or directory')>
+Traceback (most recent call last):
+  File "E:\short_bot\webpage\project_bot\backend\telegram_message.py", line 28, in send_message
+    chat_id = get_chat_id()
+              ^^^^^^^^^^^^^
+  File "E:\short_bot\webpage\project_bot\backend\telegram_message.py", line 17, in get_chat_id
+    with open(filename, "r") as f:
+         ^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'user_data/user_data.txt'
+2026-02-10 21:51:32 | ERROR | Task exception was never retrieved
+future: <Task finished name='Task-187' coro=<send_message() done, defined at E:\short_bot\webpage\project_bot\backend\telegram_message.py:26> exception=FileNotFoundError(2, 'No such file or directory')>
+Traceback (most recent call last):
+  File "E:\short_bot\webpage\project_bot\backend\telegram_message.py", line 28, in send_message
+    chat_id = get_chat_id()
+              ^^^^^^^^^^^^^
+  File "E:\short_bot\webpage\project_bot\backend\telegram_message.py", line 17, in get_chat_id
+    with open(filename, "r") as f:
+         ^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'user_data/user_data.txt'
+2026-02-10 22:00:55 | ERROR | Task exception was never retrieved
+future: <Task finished name='Task-406' coro=<send_message() done, defined at E:\short_bot\webpage\project_bot\backend\telegram_message.py:26> exception=FileNotFoundError(2, 'No such file or directory')>
+Traceback (most recent call last):
+  File "E:\short_bot\webpage\project_bot\backend\telegram_message.py", line 28, in send_message
+    chat_id = get_chat_id()
+              ^^^^^^^^^^^^^
+  File "E:\short_bot\webpage\project_bot\backend\telegram_message.py", line 17, in get_chat_id
+    with open(filename, "r") as f:
+         ^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'user_data/user_data.txt'
+2026-02-10 22:02:47 | ERROR | Task exception was never retrieved
+future: <Task finished name='Task-789' coro=<send_message() done, defined at E:\short_bot\webpage\project_bot\backend\telegram_message.py:26> exception=FileNotFoundError(2, 'No such file or directory')>
+Traceback (most recent call last):
+  File "E:\short_bot\webpage\project_bot\backend\telegram_message.py", line 28, in send_message
+    chat_id = get_chat_id()
+              ^^^^^^^^^^^^^
+  File "E:\short_bot\webpage\project_bot\backend\telegram_message.py", line 17, in get_chat_id
+    with open(filename, "r") as f:
+         ^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'user_data/user_data.txt'
+2026-02-10 22:11:20 | ERROR | Task exception was never retrieved
+future: <Task finished name='Task-29' coro=<send_message() done, defined at E:\short_bot\webpage\project_bot\backend\telegram_message.py:26> exception=FileNotFoundError(2, 'No such file or directory')>
+Traceback (most recent call last):
+  File "E:\short_bot\webpage\project_bot\backend\telegram_message.py", line 28, in send_message
+    chat_id = get_chat_id()
+              ^^^^^^^^^^^^^
+  File "E:\short_bot\webpage\project_bot\backend\telegram_message.py", line 17, in get_chat_id
+    with open(filename, "r") as f:
+         ^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'user_data/user_data.txt'
+2026-02-10 22:11:44 | ERROR | Task exception was never retrieved
+future: <Task finished name='Task-104' coro=<send_message() done, defined at E:\short_bot\webpage\project_bot\backend\telegram_message.py:26> exception=FileNotFoundError(2, 'No such file or directory')>
+Traceback (most recent call last):
+  File "E:\short_bot\webpage\project_bot\backend\telegram_message.py", line 28, in send_message
+    chat_id = get_chat_id()
+              ^^^^^^^^^^^^^
+  File "E:\short_bot\webpage\project_bot\backend\telegram_message.py", line 17, in get_chat_id
+    with open(filename, "r") as f:
+         ^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'user_data/user_data.txt'
+2026-02-10 22:32:40 | ERROR | Task exception was never retrieved
+future: <Task finished name='Task-18' coro=<send_message() done, defined at E:\short_bot\webpage\project_bot\backend\telegram_message.py:26> exception=FileNotFoundError(2, 'No such file or directory')>
+Traceback (most recent call last):
+  File "E:\short_bot\webpage\project_bot\backend\telegram_message.py", line 28, in send_message
+    chat_id = get_chat_id()
+              ^^^^^^^^^^^^^
+  File "E:\short_bot\webpage\project_bot\backend\telegram_message.py", line 17, in get_chat_id
+    with open(filename, "r") as f:
+         ^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'user_data/user_data.txt'
+2026-02-10 22:40:36 | ERROR | Task exception was never retrieved
+future: <Task finished name='Task-203' coro=<send_message() done, defined at E:\short_bot\webpage\project_bot\backend\telegram_message.py:26> exception=FileNotFoundError(2, 'No such file or directory')>
+Traceback (most recent call last):
+  File "E:\short_bot\webpage\project_bot\backend\telegram_message.py", line 28, in send_message
+    chat_id = get_chat_id()
+              ^^^^^^^^^^^^^
+  File "E:\short_bot\webpage\project_bot\backend\telegram_message.py", line 17, in get_chat_id
+    with open(filename, "r") as f:
+         ^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'user_data/user_data.txt'
+2026-02-10 22:48:14 | ERROR | Task exception was never retrieved
+future: <Task finished name='Task-31' coro=<send_message() done, defined at E:\short_bot\webpage\project_bot\backend\telegram_message.py:26> exception=FileNotFoundError(2, 'No such file or directory')>
+Traceback (most recent call last):
+  File "E:\short_bot\webpage\project_bot\backend\telegram_message.py", line 28, in send_message
+    chat_id = get_chat_id()
+              ^^^^^^^^^^^^^
+  File "E:\short_bot\webpage\project_bot\backend\telegram_message.py", line 17, in get_chat_id
+    with open(filename, "r") as f:
+         ^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'user_data/user_data.txt'
+2026-02-10 22:53:24 | ERROR | Task exception was never retrieved
+future: <Task finished name='Task-448' coro=<send_message() done, defined at E:\short_bot\webpage\project_bot\backend\telegram_message.py:26> exception=FileNotFoundError(2, 'No such file or directory')>
+Traceback (most recent call last):
+  File "E:\short_bot\webpage\project_bot\backend\telegram_message.py", line 28, in send_message
+    chat_id = get_chat_id()
+              ^^^^^^^^^^^^^
+  File "E:\short_bot\webpage\project_bot\backend\telegram_message.py", line 17, in get_chat_id
+    with open(filename, "r") as f:
+         ^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'user_data/user_data.txt'
+2026-02-10 22:55:05 | ERROR | Task exception was never retrieved
+future: <Task finished name='Task-634' coro=<send_message() done, defined at E:\short_bot\webpage\project_bot\backend\telegram_message.py:26> exception=FileNotFoundError(2, 'No such file or directory')>
+Traceback (most recent call last):
+  File "E:\short_bot\webpage\project_bot\backend\telegram_message.py", line 28, in send_message
+    chat_id = get_chat_id()
+              ^^^^^^^^^^^^^
+  File "E:\short_bot\webpage\project_bot\backend\telegram_message.py", line 17, in get_chat_id
+    with open(filename, "r") as f:
+         ^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'user_data/user_data.txt'

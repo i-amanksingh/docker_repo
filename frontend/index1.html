@@ -1,0 +1,211 @@
+<!doctype html>
+<html>
+  <head>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Trade Mini App</title>
+    <link rel="stylesheet" href="style1.css" />
+  </head>
+  <body>
+    <div class="app">
+      <!-- FRONT PAGE FOR MINI APP -->
+      <div id="home-page">
+        <div id="home-page-button">
+          <h1 id="page_header" class="neon-border-text">Home-Page</h1>
+          <br />
+          <div id="initial_button">
+            <button
+              class="set_button neon-border-text"
+              onclick="Analyze_trades()"
+            >
+              Analyze Trades
+            </button>
+            <button
+              class="set_button neon-border-text"
+              onclick="Active_trades()"
+            >
+              Active Trades
+            </button>
+            <button class="set_button neon-border-text" onclick="Place_trade()">
+              Place Trades
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ANALYZE TRADES PAGE -->
+      <div id="analyze-trades-page" class="Trades_stats hidden">
+        <!--add class"" -->
+        <div class="page-top">
+          <button class="back-btn" onclick="goHome()">←</button>
+          <h1 id="active_page_header" class="neon-border-text">Trade Stats</h1>
+        </div>
+        <div id="insert_symbol">
+          <input id="symbol" placeholder="Symbol Name" />
+          <input id="resistance" placeholder="Resistance Level" />
+          <div class="input-row">
+            <input id="tp" placeholder="TP" />
+            <input id="sl" placeholder="SL" />
+          </div>
+          <button class="submit" onclick="submitForm()">Submit</button>
+        </div>
+        <div id="Active_analysis">
+          <h2 id="pre_subheading" class="neon-border-text">
+            Active Trade for Analysis
+          </h2>
+          <div id="analysis-list">
+            <!-- Items will be added by JavaScript -->
+          </div>
+        </div>
+      </div>
+
+      <!-- ALL ACTIVE TRADE DATA -->
+      <div id="Active_trades_data" class="hidden">
+        <!-- insert id="Active_trades_data" and in class "trades-page " above one -->
+        <div class="page-top">
+          <button class="back-btn" onclick="goHome()">←</button>
+          <h1 id="active_page_header" class="neon-border-text">Live Trades</h1>
+        </div>
+
+        <div id="trade-tabs">
+          <button
+            class="tab-btn active"
+            data-tab="active"
+            onclick="showTab('active')"
+          >
+            Active Trades
+          </button>
+          <button class="tab-btn" data-tab="closed" onclick="showTab('closed')">
+            Closed Trades
+          </button>
+        </div>
+
+        <!-- Active Trades Section -->
+        <div id="active-trades-section" class="trade-section">
+          <div id="active-trades-list">
+            <!-- Items will be added by JavaScript -->
+          </div>
+        </div>
+
+        <!-- Closed Trades Section -->
+        <div id="closed-trades-section" class="trade-section hidden">
+          <div id="closed-trades-list">
+            <!-- Items will be added by JavaScript -->
+          </div>
+        </div>
+      </div>
+
+      <!-- SELF PLACE OR CLOSE ANY TRADE  -->
+      <div id="place-trade-page" class="trades-page hidden">
+        <div class="page-top">
+          <button class="back-btn" onclick="goHome()">←</button>
+          <h1 id="active_page_header" class="neon-border-text">Manual Trade</h1>
+        </div>
+
+        <div id="place-trade-tabs">
+          <button
+            class="tab-btn active"
+            data-tab="place"
+            onclick="showPlaceTab('place')"
+          >
+            Place Trade
+          </button>
+          <button class="tab-btn" data-tab="close" onclick="Active_trades()">
+            Close Active Trade
+          </button>
+        </div>
+
+        <!-- Place Trade Section -->
+        <div id="place-trade-section" class="trade-section">
+          <div id="place-trade-form">
+            <input id="place-symbol" placeholder="Symbol Name (BTCUSDT)" />
+            <select
+              id="place-order-type"
+              class="popup-select"
+              onchange="toggleBuyPrice()"
+            >
+              <option value="market">Market Order</option>
+              <option value="limit">Limit Order</option>
+            </select>
+            <div class="input-row">
+              <input
+                id="place-buy-price"
+                class="hidden"
+                placeholder="Buy Price"
+              />
+            </div>
+            <div class="input-row">
+              <input id="place-amount" placeholder="Amount (USDT)" />
+            </div>
+            <div class="input-row">
+              <input id="place-tp" placeholder="TP" />
+              <input id="place-sl" placeholder="SL" />
+            </div>
+            <button
+              id="place-submit-btn"
+              class="submit"
+              onclick="submitPlaceTrade()"
+            >
+              Submit
+            </button>
+          </div>
+
+          <!-- Open Orders -->
+          <div id="open-orders-section">
+            <h2 class="neon-border-text" style="margin-top: 20px">
+              Open Orders
+            </h2>
+            <div id="open-orders-list">
+              <!-- Items will be added by JavaScript -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Close Active Trade Section (redirects to active trades) -->
+        <div id="close-trade-section" class="trade-section hidden">
+          <p class="redirect-text">
+            Select a trade to close from Active Trades
+          </p>
+          <button
+            id="go-to-active-btn"
+            class="submit"
+            onclick="Active_trades()"
+          >
+            Go to Active Trades
+          </button>
+        </div>
+      </div>
+      <div id="pop-up" class="hidden">
+        <div class="popup-overlay" onclick="closePopup()"></div>
+        <div class="popup-content">
+          <button class="popup-close-btn" onclick="closePopup()">×</button>
+          <h2 class="popup-title">Close Trade</h2>
+          <div class="popup-form">
+            <input
+              id="popup-symbol"
+              class="popup-input"
+              placeholder="Symbol Name"
+              readonly
+            />
+            <select
+              id="popup-order-type"
+              class="popup-select"
+              onchange="toggleSellPrice()"
+            >
+              <option value="market">Market Order</option>
+              <option value="limit">Limit Order</option>
+            </select>
+            <input
+              id="popup-sell-price"
+              class="popup-input hidden"
+              placeholder="Sell Price"
+            />
+            <button class="popup-submit" onclick="submitCloseTrade()">
+              Submit
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script src="script1.js"></script>
+  </body>
+</html>
