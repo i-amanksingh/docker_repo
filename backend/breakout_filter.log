@@ -14415,3 +14415,7 @@ Traceback (most recent call last):
   File "C:\Users\amank\AppData\Local\Programs\Python\Python312\Lib\site-packages\telegram\request\_baserequest.py", line 375, in _request_wrapper
     raise exception
 telegram.error.Conflict: Conflict: terminated by other getUpdates request; make sure that only one bot instance is running
+2026-02-27 20:31:35 | INFO | HTTP Request: POST https://api.telegram.org/bot8217388301:AAHYq-7SsMuXkd2RNXmYiJlZhwAeU00DjCQ/getMe "HTTP/1.1 200 OK"
+2026-02-27 20:31:35 | INFO | Scheduler started
+2026-02-27 20:31:35 | INFO | Application started
+2026-02-27 20:31:35 | INFO | HTTP Request: POST https://api.telegram.org/bot8217388301:AAHYq-7SsMuXkd2RNXmYiJlZhwAeU00DjCQ/deleteWebhook "HTTP/1.1 200 OK"

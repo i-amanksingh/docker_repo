@@ -1,8 +1,8 @@
 {
-  "balance": 172138802.1544049,
+  "balance": 100.0,
   "initial_balance": 100.0,
-  "slot_value": 43034700.53860123,
-  "total_return_pct": 172138702.1544049,
-  "active_trades": 1,
-  "last_updated": "2026-02-26 17:21:52"
+  "slot_value": 25.0,
+  "total_return_pct": 0.0,
+  "active_trades": 0,
+  "last_updated": "2026-02-27 20:31:31"
 }
