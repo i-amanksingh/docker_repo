@@ -28,6 +28,7 @@ logger = logging.getLogger(__name__)
 class BreakoutMonitor:
     def __init__(self):
         self.symbol_name = []
+        self.mexc_future_list = []
         self.analysis_list = []
         self.analysis_counter = 0
         self.mexc_symbol_list = []
@@ -242,6 +243,17 @@ class BreakoutMonitor:
             return True
         except Exception as e:
             print(f"❌ Error fetching symbol list: {e}")
+            return []
+        
+    async def future_symbol_list(self):
+        try:
+            async with api_data() as api:
+                   data = await api.fetch_future_symbol()
+                   [self.mexc_future_list.append(s) for s in data]
+            return True    
+
+        except Exception as e:
+            print(f"❌ Error fetching future symbol list: {e}")
             return []
         
     async def check_update(self):
@@ -637,6 +649,17 @@ class BreakoutMonitor:
             
     """
 
+    async def get_symbol_price(self, symbol: str):
+        """Return the current market price for a symbol."""
+        try:
+            async with api_data() as api:
+                tick = await api.get_tickers(symbol)
+            if tick and 'price' in tick:
+                return float(tick['price'])
+        except Exception as e:
+            print(f"❌ Error fetching price for {symbol}: {e}")
+        return None
+
     async def get_active_trades(self):
         try:
             
@@ -648,16 +671,36 @@ class BreakoutMonitor:
             for symbol, trade in active.items():
                 entry_price = float(trade['entry_price'])
                 current_price = entry_price
-                current_pct = 0.0
+                trade_mode = trade.get('trade_mode', 'spot')
+                leverage = trade.get('leverage', 1)
+                position_side = trade.get('position_side', 'long')
+                is_future = trade_mode == 'future'
 
                 try:
                     async with api_data() as api:
                         tick = await api.get_tickers(symbol)
                     if tick:
                         current_price = float(tick['price'])
-                        current_pct = ((current_price - entry_price) / entry_price) * 100
                 except Exception as e:
                     print(f"❌ Error fetching current price for {symbol} in active trades {e}")
+
+                # Calculate P&L based on trade mode
+                if is_future:
+                    if position_side == 'short':
+                        raw_pct = ((entry_price - current_price) / entry_price) * 100
+                    else:
+                        raw_pct = ((current_price - entry_price) / entry_price) * 100
+                    current_pct = raw_pct * leverage
+                else:
+                    current_pct = ((current_price - entry_price) / entry_price) * 100
+
+                margin = float(trade.get('position_size', entry_price * float(trade['quantity'])))
+                liq_price = None
+                if is_future:
+                    if position_side == 'long':
+                        liq_price = entry_price * (1 - 1/leverage)
+                    else:
+                        liq_price = entry_price * (1 + 1/leverage)
 
                 result.append({
                     "symbol": symbol,
@@ -666,7 +709,12 @@ class BreakoutMonitor:
                     "profit_pct": f"{current_pct:+.2f}%",
                     "slot_id": int(trade['slot_id']),
                     "quantity": float(trade['quantity']),
-                    "position_size": f"${float(trade.get('position_size', entry_price * float(trade['quantity']))):.2f}"
+                    "position_size": f"${margin:.2f}",
+                    "trade_mode": trade_mode,
+                    "leverage": leverage,
+                    "position_side": position_side,
+                    "effective_capital": f"${margin * leverage:.2f}" if is_future else None,
+                    "liq_price": f"${liq_price:.6f}" if liq_price else None
                 })
 
             return result
@@ -686,6 +734,9 @@ class BreakoutMonitor:
 
         result = []
         for _, row in closed_trades.iterrows():
+            trade_mode = str(row.get('trade_mode', 'spot')) if pd.notna(row.get('trade_mode')) else 'spot'
+            leverage = int(row.get('leverage', 1)) if pd.notna(row.get('leverage')) else 1
+            position_side = str(row.get('position_side', 'long')) if pd.notna(row.get('position_side')) else 'long'
             result.append({
                 "symbol": row['symbol'],
                 "buy_price": f"${float(row['entry_price']):.6f}",
@@ -693,14 +744,28 @@ class BreakoutMonitor:
                 "profit_pct": f"{float(row['profit_pct']):+.2f}%",
                 "timestamp": row['timestamp'],
                 "slot_id": int(row['slot_id']),
-                "quantity": float(row['quantity'])
+                "quantity": float(row['quantity']),
+                "trade_mode": trade_mode,
+                "leverage": leverage,
+                "position_side": position_side
             })
 
         return result
     
-    async def _wait_and_fill_order(self, order_id, symbol, buy_price, amount, tp, sl):
+    async def _wait_and_fill_order(self, order_id, symbol, buy_price, amount, tp, sl, trade_mode='spot', leverage=1, position_side='long', initial_price=None):
         """Background task: wait for price to reach limit buy_price, then execute trade."""
         try:
+            is_short = (trade_mode == 'future' and position_side == 'short')
+
+            # Determine fill direction based on where limit price is relative to
+            # the market price at order creation time.
+            #   limit_is_below = True  →  price must DROP to limit  (standard limit buy)
+            #   limit_is_below = False →  price must RISE to limit  (stop-buy / short entry)
+            if initial_price is not None:
+                limit_is_below = buy_price < initial_price
+            else:
+                limit_is_below = not is_short  # fallback
+
             while True:
                 # Check if order was cancelled
                 order = next((o for o in self.open_orders if o['order_id'] == order_id), None)
@@ -717,10 +782,18 @@ class BreakoutMonitor:
                 current_price = float(tick["price"])
                 order['current_price'] = f"${current_price:.6f}"
 
-                if current_price >= buy_price:
-                    print(f"✅ Limit order filled: {symbol} @ ${current_price:.6f}")
+                # Fill when price crosses the limit level:
+                #   limit below initial price → fill when price drops to it
+                #   limit above initial price → fill when price rises to it
+                if limit_is_below:
+                    filled = current_price <= buy_price
+                else:
+                    filled = current_price >= buy_price
+
+                if filled:
+                    print(f"✅ Limit order filled: {symbol} @ ${buy_price:.6f} (market was ${current_price:.6f})")
                     order['status'] = 'filled'
-                    await self._execute_trade(symbol, current_price, amount, tp, sl)
+                    await self._execute_trade(symbol, buy_price, amount, tp, sl, trade_mode, leverage, position_side)
                     self.open_orders = [o for o in self.open_orders if o['order_id'] != order_id]
                     return
 
@@ -729,7 +802,7 @@ class BreakoutMonitor:
             print(f"❌ Error in open order monitor for {symbol}: {e}")
             self.open_orders = [o for o in self.open_orders if o['order_id'] != order_id]
 
-    async def _execute_trade(self, symbol, buy_price, amount, tp, sl):
+    async def _execute_trade(self, symbol, buy_price, amount, tp, sl, trade_mode='spot', leverage=1, position_side='long'):
         """Shared logic to execute a trade after price is confirmed."""
         try:
             for item in self.analysis_list:
@@ -738,24 +811,29 @@ class BreakoutMonitor:
 
             if symbol in self.trade_executor.paper_logger.active_trades:
                 print(f"⚠️ Active trade already exists for {symbol}, skipping")
-                return
+                return {"success": False, "error": "Active trade already exists for this symbol"}
 
             if not self.trade_executor.paper_logger.can_enter_trade():
                 print(f"⚠️ No free slots for {symbol}, skipping")
-                return
+                return {"success": False, "error": "No free trading slots available"}
 
             used_slots = {t['slot_id'] for t in self.trade_executor.paper_logger.active_trades.values()}
             slot_id = next((i for i in range(self.trade_executor.paper_logger.max_slots) if i not in used_slots), None)
             if slot_id is None:
                 print(f"⚠️ No free slots for {symbol}, skipping")
-                return
+                return {"success": False, "error": "No free trading slots available"}
 
-            quantity = self.trade_executor.paper_logger.log_entry(symbol, slot_id, buy_price, custom_amount=amount)
+            quantity = self.trade_executor.paper_logger.log_entry(
+                symbol, slot_id, buy_price, custom_amount=amount,
+                trade_mode=trade_mode, leverage=leverage, position_side=position_side,
+                tp=tp, sl=sl
+            )
             if quantity is None:
                 print(f"⚠️ Failed to log entry for {symbol}")
-                return
+                return {"success": False, "error": "Failed to log trade entry (cooldown or insufficient balance)"}
 
-            print(f"📈 Trade placed: {symbol} | Buy: ${buy_price:.6f} | TP: ${tp:.6f} | SL: ${sl:.6f}")
+            mode_label = f"FUTURE {position_side.upper()} {leverage}x" if trade_mode == 'future' else "SPOT"
+            print(f"📈 {mode_label} Trade placed: {symbol} | Buy: ${buy_price:.6f} | TP: ${tp:.6f} | SL: ${sl:.6f}")
 
             async def _run_trailing():
                 try:
@@ -763,25 +841,56 @@ class BreakoutMonitor:
                         breakout = valid_breakout()
                         await breakout.setup(api)
                         breakout.paper_logger = self.trade_executor.paper_logger
-                        await breakout.trailing_sl_tp_monitor(api, symbol, slot_id, buy_price, buy_price, quantity, tp, sl)
+                        await breakout.trailing_sl_tp_monitor(
+                            api, symbol, slot_id, buy_price, buy_price, quantity, tp, sl,
+                            trade_mode=trade_mode, leverage=leverage, position_side=position_side
+                        )
                 except Exception as e:
                     print(f"❌ Trailing monitor error for {symbol}: {e}")
 
             asyncio.create_task(_run_trailing())
+            return {"success": True}
         except Exception as e:
             print(f"❌ Execute trade error for {symbol}: {e}")
+            return {"success": False, "error": str(e)}
 
     async def place_trade(self, trade_data):
         try:
             symbol = trade_data['symbol']
-            if symbol not in self.mexc_symbol_list:
-                return {"success": False, "error": "Symbol not available for trading"}
-            order_type = trade_data.get('orderType', 'market')
-            amount_raw = float(trade_data['amount'])
-            amount_type = trade_data.get('amountType', 'usdt')
-            tp = float(trade_data['tp'])
-            sl = float(trade_data['sl'])
+            trade_mode = trade_data.get('tradeMode', 'spot')
+            leverage = int(trade_data.get('leverage', 1))
+            position_side = trade_data.get('positionSide', 'long')
             
+            if trade_mode == 'future':
+                if symbol not in self.mexc_future_list:
+                   return {"success": False, "error": "Symbol not available for futures trading"}
+            else:   
+                if symbol not in self.mexc_symbol_list:
+                    return {"success": False, "error": "Symbol not available for trading"}
+            order_type = trade_data.get('orderType', 'market')
+            amount_type = trade_data.get('amountType', 'usdt')
+
+            # Validate numeric fields before converting
+            try:
+                amount_raw = float(trade_data['amount'])
+            except (ValueError, TypeError):
+                return {"success": False, "error": f"Amount must be a number, got: '{trade_data['amount']}'"}
+            try:
+                tp = float(trade_data['tp'])
+            except (ValueError, TypeError):
+                return {"success": False, "error": f"TP must be a number, got: '{trade_data['tp']}'"}
+            try:
+                sl = float(trade_data['sl'])
+            except (ValueError, TypeError):
+                return {"success": False, "error": f"SL must be a number, got: '{trade_data['sl']}'"}
+
+            if amount_raw <= 0:
+                return {"success": False, "error": "Amount must be greater than 0"}
+            if tp <= 0:
+                return {"success": False, "error": "TP must be greater than 0"}
+            if sl <= 0:
+                return {"success": False, "error": "SL must be greater than 0"}
+
             if amount_type == 'qty':
                 async with api_data() as api:
                     tick = await api.get_tickers(symbol)
@@ -792,11 +901,18 @@ class BreakoutMonitor:
             else:
                 amount = amount_raw
 
-            # Validate amount against available balance
+            # Validate slot availability
             free_slots = self.trade_executor.paper_logger.get_free_slots()
-            max_amount = self.trade_executor.paper_logger.slot_value * free_slots
-            if amount > max_amount:
-                return {"success": False, "error": f"Amount exceeds available balance. Max: ${max_amount:.2f} ({free_slots} slots free)"}
+            if free_slots <= 0:
+                return {"success": False, "error": f"No free trading slots (all {self.trade_executor.paper_logger.max_slots} in use)"}
+
+            # Validate amount against per-slot limit
+            slot_value = self.trade_executor.paper_logger.slot_value
+            allocated = sum(t['position_size'] for t in self.trade_executor.paper_logger.active_trades.values())
+            available_balance = self.trade_executor.paper_logger.current_balance - allocated
+            max_per_trade = min(slot_value, available_balance)
+            if amount > max_per_trade:
+                return {"success": False, "error": f"Amount ${amount:.2f} exceeds per-trade limit ${max_per_trade:.2f} (Balance: ${self.trade_executor.paper_logger.current_balance:.2f}, Per-slot: ${slot_value:.2f}, {free_slots} slots free)"}
 
             async with api_data() as api:
                 tick = await api.get_tickers(symbol)
@@ -809,8 +925,20 @@ class BreakoutMonitor:
                 limit_price = float(trade_data['buy_price'])
                 current_price = float(tick["price"])
                 distance_pct = ((limit_price - current_price) / current_price) * 100
-                if distance_pct < -5 or distance_pct > 5:
-                    return {"success": False, "error": "Limit buy price must be within ±5% of current price"}
+                if abs(distance_pct) > 50:
+                    return {"success": False, "error": f"Limit price must be within 50% of current price (distance: {distance_pct:+.1f}%)"}
+
+                # Validate SL/TP direction against limit price
+                if trade_mode == 'future' and position_side == 'short':
+                    if sl <= limit_price:
+                        return {"success": False, "error": f"SHORT: SL (${sl:.6f}) must be ABOVE limit price (${limit_price:.6f})"}
+                    if tp >= limit_price:
+                        return {"success": False, "error": f"SHORT: TP (${tp:.6f}) must be BELOW limit price (${limit_price:.6f})"}
+                else:
+                    if sl >= limit_price:
+                        return {"success": False, "error": f"SL (${sl:.6f}) must be BELOW limit price (${limit_price:.6f})"}
+                    if tp <= limit_price:
+                        return {"success": False, "error": f"TP (${tp:.6f}) must be ABOVE limit price (${limit_price:.6f})"}
 
                 # Check for duplicate open order
                 if any(o['symbol'] == symbol and o['status'] == 'open' for o in self.open_orders):
@@ -827,20 +955,40 @@ class BreakoutMonitor:
                     'amount': amount,
                     'tp': tp,
                     'sl': sl,
+                    'trade_mode': trade_mode,
+                    'leverage': leverage,
+                    'position_side': position_side,
                     'status': 'open',
                     'timestamp': datetime.now().strftime('%Y-%m-%d %H:%M:%S')
                 }
                 self.open_orders.append(order)
-                asyncio.create_task(self._wait_and_fill_order(order_id, symbol, limit_price, amount, tp, sl))
+                asyncio.create_task(self._wait_and_fill_order(
+                    order_id, symbol, limit_price, amount, tp, sl,
+                    trade_mode, leverage, position_side, current_price
+                ))
 
                 return {"success": True, "message": f"Limit order placed: {symbol} @ ${limit_price:.6f} (waiting to fill)"}
             else:
                 buy_price = float(tick["price"])
 
+                # Validate SL/TP direction
+                if trade_mode == 'future' and position_side == 'short':
+                    if sl <= buy_price:
+                        return {"success": False, "error": f"SHORT: SL (${sl:.6f}) must be ABOVE entry price (${buy_price:.6f})"}
+                    if tp >= buy_price:
+                        return {"success": False, "error": f"SHORT: TP (${tp:.6f}) must be BELOW entry price (${buy_price:.6f})"}
+                else:
+                    if sl >= buy_price:
+                        return {"success": False, "error": f"SL (${sl:.6f}) must be BELOW entry price (${buy_price:.6f})"}
+                    if tp <= buy_price:
+                        return {"success": False, "error": f"TP (${tp:.6f}) must be ABOVE entry price (${buy_price:.6f})"}
+
                 if symbol in self.trade_executor.paper_logger.active_trades:
                     return {"success": False, "error": "Active trade already exists for this symbol"}
 
-                await self._execute_trade(symbol, buy_price, amount, tp, sl)
+                result = await self._execute_trade(symbol, buy_price, amount, tp, sl, trade_mode, leverage, position_side)
+                if result and not result.get("success"):
+                    return result
                 return {"success": True, "message": f"Trade placed: {symbol} @ ${buy_price:.6f}"}
         except Exception as e:
             return {"success": False, "error": str(e)}
@@ -854,6 +1002,51 @@ class BreakoutMonitor:
                 order['status'] = 'cancelled'
                 return True
         return False
+
+    def edit_open_order(self, order_id, new_data):
+        """Edit an open order's buy_price, tp, sl."""
+        for order in self.open_orders:
+            if order['order_id'] == order_id and order['status'] == 'open':
+                if 'buy_price' in new_data:
+                    new_bp = float(new_data['buy_price'])
+                    order['buy_price'] = f"${new_bp:.6f}"
+                if 'tp' in new_data:
+                    order['tp'] = float(new_data['tp'])
+                if 'sl' in new_data:
+                    order['sl'] = float(new_data['sl'])
+                print(f"✏️ Open order {order_id} ({order['symbol']}) edited: BP={order['buy_price']} TP={order['tp']} SL={order['sl']}")
+                return True
+        return False
+
+    async def check_futures_symbol(self, symbol):
+        """Check if a symbol exists and return max leverage info."""
+        try:
+            symbol = symbol.upper().strip()
+            # First check if symbol exists in MEXC spot list
+            if symbol not in self.mexc_symbol_list:
+                return {"success": False, "error": f"{symbol} not found on exchange"}
+
+            # Try to get futures contract detail for leverage info
+            try:
+                async with api_data() as api:
+                    detail = await api.get_futures_detail(symbol)
+                    if detail and detail.get('max_leverage'):
+                        return {
+                            "success": True,
+                            "symbol": symbol,
+                            "max_leverage": detail['max_leverage']
+                        }
+            except Exception as e:
+                print(f"Futures detail lookup failed for {symbol}: {e}")
+
+            # Fallback: symbol exists on spot, return default max leverage
+            return {
+                "success": True,
+                "symbol": symbol,
+                "max_leverage": 200
+            }
+        except Exception as e:
+            return {"success": False, "error": str(e)}
         
     async def close_trade(self, trade_data):
         try:
@@ -864,34 +1057,126 @@ class BreakoutMonitor:
             if symbol not in self.trade_executor.paper_logger.active_trades:
                 return {"success": False, "error": "No active trade found for this symbol"}
 
+            trade = self.trade_executor.paper_logger.active_trades[symbol]
+            trade_mode = trade.get('trade_mode', 'spot')
+            position_side = trade.get('position_side', 'long')
+            is_short = (trade_mode == 'future' and position_side == 'short')
+
             if order_type == 'limit':
                 if not sell_price:
                     return {"success": False, "error": "Sell price required for limit order"}
-                exit_price = float(sell_price)
+                target_price = float(sell_price)
+
+                # Fetch current price to validate direction
+                async with api_data() as api:
+                    tick = await api.get_tickers(symbol)
+                if not tick:
+                    return {"success": False, "error": "Failed to fetch current price"}
+                current_price = float(tick["price"])
+
+                # Validate: for long/spot, sell price must be ABOVE current (sell higher)
+                #           for short, sell price must be BELOW current (buy back cheaper)
+                if is_short:
+                    if target_price >= current_price:
+                        return {"success": False, "error": f"SHORT close: sell price (${target_price:.6f}) must be BELOW current price (${current_price:.6f})"}
+                else:
+                    if target_price <= current_price:
+                        return {"success": False, "error": f"Limit sell price (${target_price:.6f}) must be ABOVE current price (${current_price:.6f})"}
+
+                # Check for duplicate pending close order
+                if any(o['symbol'] == symbol and o['status'] == 'open' and o.get('order_type') == 'close' for o in self.open_orders):
+                    return {"success": False, "error": "Pending close order already exists for this symbol"}
+
+                # Create pending close order
+                self.open_order_counter += 1
+                order_id = self.open_order_counter
+                order = {
+                    'order_id': order_id,
+                    'symbol': symbol,
+                    'buy_price': f"${target_price:.6f}",
+                    'current_price': f"${current_price:.6f}",
+                    'amount': 0,
+                    'tp': 0,
+                    'sl': 0,
+                    'trade_mode': trade_mode,
+                    'leverage': trade.get('leverage', 1),
+                    'position_side': position_side,
+                    'status': 'open',
+                    'order_type': 'close',
+                    'timestamp': datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+                }
+                self.open_orders.append(order)
+                asyncio.create_task(self._wait_and_fill_close_order(
+                    order_id, symbol, target_price, is_short
+                ))
+
+                return {"success": True, "message": f"Limit close order placed: {symbol} @ ${target_price:.6f} (waiting for price)"}
             else:
-                # Market order: fetch current price
+                # Market order: fetch current price and close immediately
                 async with api_data() as api:
                     tick = await api.get_tickers(symbol)
                     if not tick:
                         return {"success": False, "error": "Failed to fetch current price"}
                     exit_price = float(tick["price"])
 
-            print(f"📉 Closing trade: {symbol} | Exit: ${exit_price:.6f} | Type: {order_type}")
-            result = self.trade_executor.paper_logger.log_exit(symbol, exit_price, f"Manual {order_type}")
-            if not result:
-                return {"success": False, "error": "Failed to close trade"}
+                print(f"📉 Closing trade: {symbol} | Exit: ${exit_price:.6f} | Type: {order_type}")
+                result = self.trade_executor.paper_logger.log_exit(symbol, exit_price, f"Manual {order_type}")
+                if not result:
+                    return {"success": False, "error": "Failed to close trade"}
 
-            return {"success": True, "message": f"Trade closed: {symbol} @ ${exit_price:.6f}"}
+                return {"success": True, "message": f"Trade closed: {symbol} @ ${exit_price:.6f}"}
         except Exception as e:
             return {"success": False, "error": str(e)}
-        
+
+    async def _wait_and_fill_close_order(self, order_id, symbol, target_price, is_short):
+        """Background task: wait for price to reach target, then close the trade."""
+        try:
+            while True:
+                order = next((o for o in self.open_orders if o['order_id'] == order_id), None)
+                if not order or order['status'] == 'cancelled':
+                    print(f"⛔ Close order cancelled: {symbol}")
+                    self.open_orders = [o for o in self.open_orders if o['order_id'] != order_id]
+                    return
+
+                # If the trade was already closed (by TP/SL or manually), cancel this order
+                if symbol not in self.trade_executor.paper_logger.active_trades:
+                    print(f"⛔ Trade already closed for {symbol}, removing close order")
+                    self.open_orders = [o for o in self.open_orders if o['order_id'] != order_id]
+                    return
+
+                async with api_data() as api:
+                    tick = await api.get_tickers(symbol)
+                if not tick:
+                    await asyncio.sleep(5)
+                    continue
+                current_price = float(tick["price"])
+                order['current_price'] = f"${current_price:.6f}"
+
+                # For long/spot: close when price rises TO or ABOVE target
+                # For short: close when price drops TO or BELOW target
+                if is_short:
+                    filled = current_price <= target_price
+                else:
+                    filled = current_price >= target_price
+
+                if filled:
+                    print(f"✅ Limit close filled: {symbol} @ ${current_price:.6f} (target was ${target_price:.6f})")
+                    order['status'] = 'filled'
+                    self.trade_executor.paper_logger.log_exit(symbol, current_price, f"Limit close @ ${target_price:.6f}")
+                    self.open_orders = [o for o in self.open_orders if o['order_id'] != order_id]
+                    return
+
+                await asyncio.sleep(5)
+        except Exception as e:
+            print(f"❌ Error in close order monitor for {symbol}: {e}")
+            self.open_orders = [o for o in self.open_orders if o['order_id'] != order_id]
+
     def get_active_analysis(self):
         try:
             return self.analysis_list
         except Exception as e:
             return []
-        
-        
+              
     def add_analysis(self, analysis_data):
         try:
             symbol_name = analysis_data['symbol']
@@ -900,6 +1185,9 @@ class BreakoutMonitor:
             sl = analysis_data['sl']
             
             # Check if symbol already in analysis list
+            if symbol_name not in self.mexc_symbol_list:
+                return False
+            
             for item in self.analysis_list:
                 if item['symbol'] == symbol_name:
                     return False
@@ -951,8 +1239,48 @@ class BreakoutMonitor:
         except Exception as e:
             print(f"❌ Error deleting analysis: {e}")
             return False
-        
-        
+
+    async def restart_trailing_monitors(self):
+        """Restart TP/SL trailing monitors for active trades loaded from CSV after server restart."""
+        active = self.trade_executor.paper_logger.active_trades
+        if not active:
+            return
+
+        print(f"\n🔄 Restarting TP/SL monitors for {len(active)} active trade(s)...")
+
+        for symbol, trade in list(active.items()):
+            entry_price = float(trade['entry_price'])
+            quantity = float(trade['quantity'])
+            slot_id = int(trade['slot_id'])
+            trade_mode = trade.get('trade_mode', 'spot')
+            leverage = trade.get('leverage', 1)
+            position_side = trade.get('position_side', 'long')
+            tp = trade.get('tp', None)
+            sl = trade.get('sl', None)
+
+            async def _run_trailing(sym=symbol, ep=entry_price, sid=slot_id, qty=quantity,
+                                     _tp=tp, _sl=sl, _tm=trade_mode, _lv=leverage, _ps=position_side):
+                try:
+                    async with api_data() as api:
+                        breakout = valid_breakout()
+                        await breakout.setup(api)
+                        breakout.paper_logger = self.trade_executor.paper_logger
+                        await breakout.trailing_sl_tp_monitor(
+                            api, sym, sid, ep, ep, qty, _tp, _sl,
+                            trade_mode=_tm, leverage=_lv, position_side=_ps
+                        )
+                except Exception as e:
+                    print(f"❌ Restarted trailing monitor error for {sym}: {e}")
+
+            asyncio.create_task(_run_trailing())
+            mode_label = f"FUTURE {position_side.upper()} {leverage}x" if trade_mode == 'future' else "SPOT"
+            tp_str = f"${tp:.6f}" if tp else "None"
+            sl_str = f"${sl:.6f}" if sl else "None"
+            print(f"   ✅ {symbol} ({mode_label}) | TP: {tp_str} | SL: {sl_str}")
+
+        print(f"🔄 All trailing monitors restarted.\n")
+
+
 if __name__ == "__main__":
     import uvicorn
     from self_api import self_api
@@ -961,6 +1289,10 @@ if __name__ == "__main__":
         bot = BreakoutMonitor()
         bot.trade_executor.paper_logger.ensure_background_tasks()
         update_list = await bot.symbol_list()
+        update_future_list = await bot.future_symbol_list()
+
+        # Restart TP/SL monitors for any active trades from previous session
+        await bot.restart_trailing_monitors()
 
         # Start FastAPI server
         app = await self_api(bot)

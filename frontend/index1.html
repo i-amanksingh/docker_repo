@@ -3,7 +3,7 @@
   <head>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Trade Mini App</title>
-    <link rel="stylesheet" href="style1.css" />
+    <link rel="stylesheet" href="/frontend/style1.css" />
   </head>
   <body>
     <div class="app">
@@ -116,7 +116,26 @@
 
         <!-- Place Trade Section -->
         <div id="place-trade-section" class="trade-section">
-          <div id="place-trade-form">
+          <!-- Spot / Future sub-tabs -->
+          <div id="trade-mode-tabs">
+            <button
+              class="mode-tab active"
+              data-mode="spot"
+              onclick="showTradeMode('spot')"
+            >
+              SPOT
+            </button>
+            <button
+              class="mode-tab"
+              data-mode="future"
+              onclick="showTradeMode('future')"
+            >
+              FUTURE
+            </button>
+          </div>
+
+          <!-- ===== SPOT FORM ===== -->
+          <div id="spot-trade-form" class="trade-mode-form">
             <input id="place-symbol" placeholder="Symbol Name (BTCUSDT)" />
             <select
               id="place-order-type"
@@ -134,11 +153,23 @@
               />
             </div>
             <div class="input-row">
-              <input id="place-amount" placeholder="Amount (USDT)" />
+              <input id="place-amount" type="number" step="any" min="0" placeholder="Amount (USDT)" />
             </div>
             <div class="input-row">
-              <input id="place-tp" placeholder="TP" />
-              <input id="place-sl" placeholder="SL" />
+              <div class="tp-labels">
+                <input id="place-tp" placeholder="TP" />
+                <div class="slider-row">
+                  <input type="range" id="tp-slider" min="0" max="100" step="0.5" value="0" oninput="updateTpValue()"/>
+                  <span id="tp-slider-pct" class="slider-pct">0%</span>
+                </div>
+              </div>
+              <div class="sl-labels">
+                <input id="place-sl" placeholder="SL" />
+                <div class="slider-row">
+                  <input type="range" id="sl-slider" min="0" max="100" step="0.5" value="0" oninput="updateSlValue()"/>
+                  <span id="sl-slider-pct" class="slider-pct">0%</span>
+                </div>
+              </div>
             </div>
             <button
               id="place-submit-btn"
@@ -149,13 +180,128 @@
             </button>
           </div>
 
+          <!-- ===== FUTURE / PERPETUAL FORM ===== -->
+          <div id="future-trade-form" class="trade-mode-form hidden">
+            <!-- Step 1: Symbol Check -->
+            <div id="future-step-1" class="future-step">
+              <div class="symbol-check-row">
+                <input id="future-symbol" placeholder="Symbol Name (BTCUSDT)" />
+                <button
+                  id="future-check-btn"
+                  class="check-btn"
+                  onclick="checkFuturesSymbol()"
+                >
+                  &#10148;
+                </button>
+              </div>
+              <p id="future-symbol-status" class="symbol-status"></p>
+            </div>
+
+            <!-- Step 2: Shown after symbol verified -->
+            <div id="future-step-2" class="future-step hidden">
+              <!-- Leverage Slider -->
+              <div class="leverage-section">
+                <label class="leverage-label">Leverage</label>
+                <div class="leverage-row">
+                  <span class="leverage-min">1x</span>
+                  <input
+                    type="range"
+                    id="future-leverage"
+                    min="1"
+                    max="200"
+                    value="10"
+                    oninput="updateLeverageValue()"
+                  />
+                  <input
+                    type="number"
+                    id="future-leverage-input"
+                    class="leverage-input"
+                    min="1"
+                    max="200"
+                    value="10"
+                    oninput="updateLeverageSlider()"
+                  />
+                </div>
+              </div>
+
+              <!-- Long / Short Toggle -->
+              <div id="position-side-tabs">
+                <button
+                  class="position-tab long active"
+                  data-side="long"
+                  onclick="selectPositionSide('long')"
+                >
+                  LONG
+                </button>
+                <button
+                  class="position-tab short"
+                  data-side="short"
+                  onclick="selectPositionSide('short')"
+                >
+                  SHORT
+                </button>
+              </div>
+
+              <input id="future-amount" type="number" step="any" min="0" placeholder="Amount (USDT)" />
+              <select
+                id="future-order-type"
+                class="popup-select"
+                onchange="toggleFutureBuyPrice()"
+              >
+                <option value="market">Market Order</option>
+                <option value="limit">Limit Order</option>
+              </select>
+              <input
+                id="future-buy-price"
+                class="hidden"
+                placeholder="Buy Price"
+              />
+              <div class="input-row">
+                <div class="tp-labels">
+                  <input id="future-tp" placeholder="TP" />
+                  <div class="slider-row">
+                    <input type="range" id="future-tp-slider" min="0" max="100" step="0.5" value="0" oninput="updateFutureTpValue()"/>
+                    <span id="future-tp-slider-pct" class="slider-pct">0%</span>
+                  </div>
+                </div>
+                <div class="sl-labels">
+                  <input id="future-sl" placeholder="SL" />
+                  <div class="slider-row">
+                    <input type="range" id="future-sl-slider" min="0" max="100" step="0.5" value="0" oninput="updateFutureSlValue()"/>
+                    <span id="future-sl-slider-pct" class="slider-pct">0%</span>
+                  </div>
+                </div>
+              </div>
+              <button
+                id="future-submit-btn"
+                class="submit"
+                onclick="submitFuturesTrade()"
+              >
+                Submit
+              </button>
+            </div>
+          </div>
+
           <!-- Open Orders -->
           <div id="open-orders-section">
-            <h2 class="neon-border-text" style="margin-top: 20px">
-              Open Orders
-            </h2>
+            <h2 class="neon-border-text" style="margin-top: 20px">Open Orders</h2>
             <div id="open-orders-list">
               <!-- Items will be added by JavaScript -->
+            </div>
+          </div>
+
+          <!-- Edit Open Order Modal -->
+          <div id="edit-order-modal" class="hidden" style="position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.6);backdrop-filter:blur(8px);display:flex;justify-content:center;align-items:center;z-index:1000;">
+            <div class="popup-content">
+              <h2 class="popup-title">Edit Order</h2>
+              <div class="edit-order-info" id="edit-order-info"></div>
+              <input id="edit-order-bp" placeholder="Limit Price" type="number" step="any" />
+              <input id="edit-order-tp" placeholder="Take Profit" type="number" step="any" />
+              <input id="edit-order-sl" placeholder="Stop Loss" type="number" step="any" />
+              <div class="trade-actions" style="margin-top:14px">
+                <button class="edit-trade-btn" onclick="saveEditOrder()">💾 Save</button>
+                <button class="close-trade-btn" onclick="closeEditOrderModal()">✖ Cancel</button>
+              </div>
             </div>
           </div>
         </div>
@@ -206,6 +352,6 @@
         </div>
       </div>
     </div>
-    <script src="script1.js"></script>
+    <script src="/frontend/script1.js"></script>
   </body>
 </html>

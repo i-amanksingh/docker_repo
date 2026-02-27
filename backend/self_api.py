@@ -1,13 +1,27 @@
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
 import uvicorn
 from pydantic import BaseModel
 from typing import Optional
 import asyncio
 import os
+from starlette.middleware.base import BaseHTTPMiddleware
+
+class NoCacheStaticMiddleware(BaseHTTPMiddleware):
+    """Prevent 304 Not Modified for frontend files during development."""
+    async def dispatch(self, request, call_next):
+        response = await call_next(request)
+        path = request.url.path
+        if "/frontend" in path or path == "/":
+            response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+            response.headers["Pragma"] = "no-cache"
+            response.headers["Expires"] = "0"
+        return response
 
 async def self_api(monitor):
     app = FastAPI()
+    app.add_middleware(NoCacheStaticMiddleware)
 
     # --- Models ---
     class PlaceTradeRequest(BaseModel):
@@ -16,6 +30,9 @@ async def self_api(monitor):
         buy_price: Optional[str] = None
         amount: str
         amountType: Optional[str] = "usdt"
+        tradeMode: Optional[str] = "spot"
+        leverage: Optional[int] = 1
+        positionSide: Optional[str] = "long"
         tp: str
         sl: str
 
@@ -24,11 +41,36 @@ async def self_api(monitor):
         orderType: str
         sellPrice: Optional[str] = None
 
+    class EditOpenOrderRequest(BaseModel):
+        buy_price: Optional[str] = None
+        tp: Optional[str] = None
+        sl: Optional[str] = None
+
     class AnalysisRequest(BaseModel):
         symbol: str
         resistance: str
         tp: str
         sl: str
+
+    # --- Check Futures Symbol ---
+    @app.get("/api/get-price")
+    async def get_price(symbol: str):
+        """Return the current market price for a symbol."""
+        try:
+            result = await monitor.get_symbol_price(symbol.upper())
+            if result is None:
+                return {"success": False, "error": "Could not fetch price"}
+            return {"success": True, "price": result}
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+
+    @app.get("/api/check-futures-symbol")
+    async def check_futures_symbol(symbol: str):
+        try:
+            result = await monitor.check_futures_symbol(symbol)
+            return result
+        except Exception as e:
+            return {"success": False, "error": str(e)}
 
     # --- Active Trades ---
     @app.get("/api/get-active-trades")
@@ -61,7 +103,6 @@ async def self_api(monitor):
                 "orderType": data.orderType,
                 "buy_price": data.buy_price,
                 "amount": data.amount,
-                "amountType": data.amountType,
                 "tp": data.tp,
                 "sl": data.sl
             }
@@ -71,6 +112,28 @@ async def self_api(monitor):
             return {"success": True}
         except Exception as e:
             return {"success": False, "error": str(e)}
+        
+    @app.post("/api/future/place-trade")
+    async def future_place_trade(data: PlaceTradeRequest):
+        try:
+            place_trade_data = {
+                "symbol": data.symbol,
+                "orderType": data.orderType,
+                "tradeMode": "future",
+                "leverage": data.leverage,
+                "positionSide": data.positionSide,
+                "buy_price": data.buy_price,
+                "amount": data.amount,
+                "amountType": data.amountType,
+                "tp": data.tp,
+                "sl": data.sl
+            }
+            result = await monitor.place_trade(place_trade_data)
+            if not result.get("success"):
+                return {"success": False, "error": result.get("error", "Failed to place trade")}
+            return {"success": True}
+        except Exception as e:
+            return {"success": False, "error": str(e)}        
 
     @app.post("/api/close-trade")
     async def close_trade(data: CloseTradeRequest):
@@ -109,7 +172,7 @@ async def self_api(monitor):
             }
             result = monitor.add_analysis(analysis_data)
             if not result:
-                return {"success": False, "error": "Failed to submit analysis (symbol may already exist)"}
+                return {"success": False, "error": "Failed to submit analysis (symbol may already exist) OR symbol not available"}
             return {"success": True}
         except Exception as e:
             return {"success": False, "error": str(e)}
@@ -144,9 +207,40 @@ async def self_api(monitor):
             return {"success": True}
         except Exception as e:
             return {"success": False, "error": str(e)}
-   
+
+    @app.put("/api/edit-open-order/{order_id}")
+    async def edit_open_order(order_id: int, data: EditOpenOrderRequest):
+        try:
+            edit_data = {}
+            if data.buy_price is not None:
+                edit_data['buy_price'] = data.buy_price
+            if data.tp is not None:
+                edit_data['tp'] = data.tp
+            if data.sl is not None:
+                edit_data['sl'] = data.sl
+            result = monitor.edit_open_order(order_id, edit_data)
+            if not result:
+                return {"success": False, "error": "Failed to edit order"}
+            return {"success": True}
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+
     frontend_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'frontend')
+    
     if os.path.isdir(frontend_dir):
-        app.mount("/frontend", StaticFiles(directory=frontend_dir, html=True), name="frontend")
+        # Serve all static assets under /frontend
+        app.mount("/frontend", StaticFiles(directory=frontend_dir), name="frontend")
+
+        index1_path = os.path.join(frontend_dir, "index1.html")
+
+        @app.get("/", include_in_schema=False)
+        async def serve_root():
+            """Serve the main frontend file on the same FastAPI port."""
+            return FileResponse(index1_path)
+
+        @app.get("/frontend", include_in_schema=False)
+        async def serve_frontend():
+            """Serve the main frontend file under /frontend as well."""
+            return FileResponse(index1_path)
 
     return app

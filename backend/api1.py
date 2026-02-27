@@ -55,7 +55,7 @@ class api_data:
         """Make API request with rate limiting, timeouts, retries, and session healing"""
         await self._rate_limit()
 
-        url = f"{self.base_url}{endpoint}"
+        url = endpoint if endpoint.startswith("http") else f"{self.base_url}{endpoint}"
         
         async def ensure_session():
             if not self.session or self.session.closed:
@@ -285,6 +285,44 @@ class api_data:
             return None
         
         return fetch_tickers
+
+    async def get_futures_detail(self, symbol):
+        """Get futures contract detail from MEXC Futures API.
+        Returns dict with max_leverage or None.
+        """
+        try:
+            # MEXC futures uses BTC_USDT format
+            futures_symbol = symbol.replace('USDT', '_USDT') if 'USDT' in symbol else symbol
+            url = f"https://contract.mexc.com/api/v1/contract/detail?symbol={futures_symbol}"
+
+            async def ensure_session():
+                if not self.session or self.session.closed:
+                    ssl_context = ssl.create_default_context()
+                    ssl_context.check_hostname = False
+                    ssl_context.verify_mode = ssl.CERT_NONE
+                    connector = aiohttp.TCPConnector(ssl=ssl_context)
+                    self.session = aiohttp.ClientSession(connector=connector)
+
+            await ensure_session()
+
+            async with self.session.get(url) as response:
+                if response.status == 200:
+                    data = await response.json()
+                    if data.get('success') and data.get('data'):
+                        contract = data['data']
+                        # Prefer country-specific leverage limit over global max
+                        true_leverage = int(
+                            contract.get('countryConfigContractMaxLeverage')
+                            or contract.get('maxLeverage', 200)
+                        )
+                        return {
+                            'max_leverage': true_leverage,
+                            'symbol': symbol
+                        }
+            return None
+        except Exception as e:
+            print(f"Futures detail error for {symbol}: {e}")
+            return None
     
     async def check_trailing_sl(self, symbol_name, buy_price, quantity, trail_percent=1.0, breakeven_trigger=1.5):
             """
@@ -370,6 +408,18 @@ class api_data:
         response = await self._make_request(endpoint=url, headers=headers, method='DELETE')
         return response
 
+    async def fetch_future_symbol(self): 
+        url = "https://contract.mexc.com/api/v1/contract/detail"
+        response = await self._make_request(endpoint=url)
+        data = response.get("data", [])
+        
+        perpetual_swaps = [
+        f"{c['symbol'].split('_')[0]}USDT"  
+        for c in data
+        if int(c["automaticDelivery"]) == 0
+    ]
+        return perpetual_swaps
+        
     async def get_order_status(self, symbol_name, order_id):
         endpoint = "/api/v3/order"
         timestamp = int(time.time() * 1000)

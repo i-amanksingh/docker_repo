@@ -273,6 +273,77 @@ body {
     flex: 1;
 }
 
+.tp-labels, .sl-labels {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    flex: 1;
+    min-width: 0;
+}
+
+/* Slider row: slider + percentage label */
+.slider-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.slider-row input[type="range"] {
+    flex: 1;
+    -webkit-appearance: none;
+    appearance: none;
+    height: 5px;
+    border-radius: 3px;
+    background: rgba(255,255,255,0.2);
+    outline: none;
+    padding: 0 !important;
+    border: none !important;
+    margin: 0;
+}
+
+.slider-row input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #fff;
+    border: 3px solid #b8ff4a;
+    box-shadow: 0 0 6px rgba(184, 255, 74, 0.5);
+    cursor: pointer;
+}
+
+.slider-row input[type="range"]::-moz-range-thumb {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #fff;
+    border: 3px solid #b8ff4a;
+    box-shadow: 0 0 6px rgba(184, 255, 74, 0.5);
+    cursor: pointer;
+}
+
+/* SL slider gets a red accent */
+.sl-labels .slider-row input[type="range"]::-webkit-slider-thumb {
+    border-color: #ff6b6b;
+    box-shadow: 0 0 6px rgba(255, 107, 107, 0.5);
+}
+
+.sl-labels .slider-row input[type="range"]::-moz-range-thumb {
+    border-color: #ff6b6b;
+    box-shadow: 0 0 6px rgba(255, 107, 107, 0.5);
+}
+
+.slider-pct {
+    font-size: 12px;
+    font-weight: 700;
+    color: rgba(255,255,255,0.8);
+    min-width: 32px;
+    text-align: right;
+    white-space: nowrap;
+}
+
+
 #insert_symbol .submit {
     padding: 14px;
     background: linear-gradient(180deg, #b8ff4a 0%, #7ed321 100%);
@@ -530,7 +601,9 @@ input:focus {
 }
 
 /* Place Trade Page */
-#place-trade-form {
+#place-trade-form,
+#spot-trade-form,
+#future-trade-form {
     width: 100%;
     max-width: 350px;
     display: flex;
@@ -538,7 +611,8 @@ input:focus {
     gap: 12px;
 }
 
-#place-trade-form input {
+#spot-trade-form input,
+#future-trade-form input:not([type="range"]):not(.leverage-input) {
     width: 100%;
     padding: 14px 16px;
     border: 2px solid rgba(255,255,255,0.3);
@@ -549,11 +623,13 @@ input:focus {
     box-sizing: border-box;
 }
 
-#place-trade-form input::placeholder {
+#spot-trade-form input::placeholder,
+#future-trade-form input::placeholder {
     color: rgba(255,255,255,0.6);
 }
 
-#place-trade-form .submit {
+#spot-trade-form .submit,
+#future-trade-form .submit {
     padding: 14px;
     background: linear-gradient(180deg, #b8ff4a 0%, #7ed321 100%);
     border: none;
@@ -562,6 +638,238 @@ input:focus {
     font-weight: 700;
     color: #1a5c1a;
     cursor: pointer;
+}
+
+/* Spot / Future Mode Tabs */
+#trade-mode-tabs {
+    display: flex;
+    gap: 0;
+    width: 100%;
+    max-width: 350px;
+    background: rgba(255,255,255,0.08);
+    border-radius: 12px;
+    padding: 4px;
+    margin-bottom: 8px;
+}
+
+.mode-tab {
+    flex: 1;
+    padding: 12px 16px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: rgba(255,255,255,0.6);
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    letter-spacing: 1px;
+    transition: all 0.25s ease;
+}
+
+.mode-tab.active {
+    background: linear-gradient(180deg, #b8ff4a 0%, #7ed321 100%);
+    color: #1a5c1a;
+    box-shadow: 0 2px 12px rgba(126, 211, 33, 0.35);
+}
+
+.mode-tab:not(.active):hover {
+    color: #fff;
+    background: rgba(255,255,255,0.1);
+}
+
+/* Symbol Check Row */
+.symbol-check-row {
+    display: flex;
+    gap: 8px;
+    align-items: stretch;
+}
+
+.symbol-check-row input {
+    flex: 1;
+}
+
+.check-btn {
+    width: 52px;
+    min-width: 52px;
+    border: 2px solid rgba(184, 255, 74, 0.5);
+    border-radius: 12px;
+    background: rgba(184, 255, 74, 0.15);
+    color: #b8ff4a;
+    font-size: 22px;
+    font-weight: 700;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s ease;
+}
+
+.check-btn:hover {
+    background: rgba(184, 255, 74, 0.3);
+    box-shadow: 0 0 12px rgba(184, 255, 74, 0.4);
+}
+
+.check-btn:active {
+    transform: scale(0.93);
+}
+
+.check-btn.loading {
+    pointer-events: none;
+    opacity: 0.6;
+}
+
+/* Symbol status text */
+.symbol-status {
+    font-size: 13px;
+    margin: 2px 0 0 4px;
+    min-height: 20px;
+}
+
+.symbol-status.success {
+    color: #4eff4e;
+}
+
+.symbol-status.error {
+    color: #ff4e4e;
+}
+
+/* Leverage Section */
+.leverage-section {
+    background: rgba(255,255,255,0.08);
+    border-radius: 12px;
+    padding: 14px 16px;
+    border: 1px solid rgba(255,255,255,0.15);
+}
+
+.leverage-label {
+    display: block;
+    color: rgba(255,255,255,0.7);
+    font-size: 13px;
+    font-weight: 600;
+    margin-bottom: 10px;
+    letter-spacing: 0.5px;
+}
+
+.leverage-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.leverage-min {
+    color: rgba(255,255,255,0.5);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+/* Leverage Slider */
+#future-leverage {
+    flex: 1;
+    -webkit-appearance: none;
+    appearance: none;
+    height: 6px;
+    border-radius: 3px;
+    background: linear-gradient(90deg, #7ed321 0%, #ff6ec7 100%);
+    outline: none;
+}
+
+#future-leverage::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: #fff;
+    border: 3px solid #b8ff4a;
+    box-shadow: 0 0 8px rgba(184, 255, 74, 0.5);
+    cursor: pointer;
+}
+
+#future-leverage::-moz-range-thumb {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: #fff;
+    border: 3px solid #b8ff4a;
+    box-shadow: 0 0 8px rgba(184, 255, 74, 0.5);
+    cursor: pointer;
+}
+
+/* Leverage Value Input Box */
+.leverage-input {
+    width: 58px !important;
+    min-width: 58px;
+    padding: 8px 6px !important;
+    text-align: center;
+    border: 2px solid rgba(184, 255, 74, 0.4) !important;
+    border-radius: 10px !important;
+    background: rgba(184, 255, 74, 0.1) !important;
+    color: #b8ff4a !important;
+    font-size: 15px !important;
+    font-weight: 700;
+    --moz-appearance: textfield;
+}
+
+
+.leverage-input::-webkit-outer-spin-button,
+.leverage-input::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
+/* Long / Short Position Toggle */
+#position-side-tabs {
+    display: flex;
+    gap: 0;
+    width: 100%;
+    background: rgba(255,255,255,0.08);
+    border-radius: 12px;
+    padding: 4px;
+}
+
+.position-tab {
+    flex: 1;
+    padding: 12px 16px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: rgba(255,255,255,0.5);
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    letter-spacing: 1px;
+    transition: all 0.25s ease;
+}
+
+.position-tab.long.active {
+    background: linear-gradient(180deg, #4eff4e 0%, #2ecc40 100%);
+    color: #0a3d0a;
+    box-shadow: 0 2px 12px rgba(46, 204, 64, 0.4);
+}
+
+.position-tab.short.active {
+    background: linear-gradient(180deg, #ff6b6b 0%, #ee3b3b 100%);
+    color: #fff;
+    box-shadow: 0 2px 12px rgba(238, 59, 59, 0.4);
+}
+
+.position-tab:not(.active):hover {
+    color: #fff;
+    background: rgba(255,255,255,0.1);
+}
+
+/* Trade mode forms */
+.trade-mode-form {
+    width: 100%;
+    max-width: 350px;
+}
+
+.future-step {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 4px;
 }
 
 #place-trade-tabs {
@@ -735,4 +1043,85 @@ input:focus {
 
 .popup-submit:active {
     transform: scale(0.96);
+}
+
+/* ===== Trade Mode Badges ===== */
+.trade-header-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.trade-badge {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 6px;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+}
+
+.trade-badge.spot-badge {
+    background: rgba(184, 255, 74, 0.2);
+    color: #b8ff4a;
+    border: 1px solid rgba(184, 255, 74, 0.4);
+}
+
+.trade-badge.future-long {
+    background: rgba(78, 255, 78, 0.15);
+    color: #4eff4e;
+    border: 1px solid rgba(78, 255, 78, 0.4);
+}
+
+.trade-badge.future-short {
+    background: rgba(255, 78, 78, 0.15);
+    color: #ff4e4e;
+    border: 1px solid rgba(255, 78, 78, 0.4);
+}
+
+/* Open order card */
+.open-order-card {
+    border: 1px solid rgba(255, 200, 50, 0.3);
+    background: rgba(255, 200, 50, 0.06);
+}
+
+.trade-badge.open-badge {
+    background: rgba(255, 200, 50, 0.2);
+    color: #ffc832;
+    border: 1px solid rgba(255, 200, 50, 0.4);
+}
+
+.order-status-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: #ffc832;
+    letter-spacing: 0.5px;
+}
+
+.trade-badge.close-badge {
+    background: rgba(255, 107, 107, 0.2);
+    color: #ff6b6b;
+    border: 1px solid rgba(255, 107, 107, 0.4);
+}
+
+/* Edit order modal */
+#edit-order-modal .popup-content {
+    max-width: 360px;
+}
+#edit-order-modal input {
+    width: 100%;
+    padding: 10px 14px;
+    border-radius: 10px;
+    border: 1px solid rgba(255,255,255,0.2);
+    background: rgba(255,255,255,0.08);
+    color: #fff;
+    font-size: 14px;
+    margin-top: 8px;
+    box-sizing: border-box;
+}
+.edit-order-info {
+    font-size: 14px;
+    color: #b8ff4a;
+    font-weight: 600;
+    margin-bottom: 4px;
 }

@@ -242,9 +242,31 @@ class valid_breakout:
         total_range = current_df["high"] - current_df["low"]
         return (body / (total_range + 1e-9)) > 0.5
 
-    async def trailing_sl_tp_monitor(self, api, symbol, slot_id, entry_price, mid_price, quantity, tp=None, sl=None):
-        """Paper trading SL/TP monitor"""
-        print(f"\n🎯 Starting SL/TP monitor for {symbol}")
+    async def trailing_sl_tp_monitor(self, api, symbol, slot_id, entry_price, mid_price, quantity, tp=None, sl=None,
+                                     trade_mode='spot', leverage=1, position_side='long'):
+        """Paper trading SL/TP monitor — supports spot, futures long & short with leverage."""
+        is_future = trade_mode == 'future'
+        is_short = position_side == 'short'
+        mode_label = f"FUTURE {position_side.upper()} {leverage}x" if is_future else "SPOT"
+        print(f"\n🎯 Starting {mode_label} SL/TP monitor for {symbol}")
+
+        def calc_profit_pct(cur):
+            """Return leveraged profit % (positive = in-profit)."""
+            if is_short:
+                raw = ((entry_price - cur) / entry_price) * 100
+            else:
+                raw = ((cur - entry_price) / entry_price) * 100
+            return raw * leverage if is_future else raw
+
+        # Liquidation price (approximate, ignoring fees)
+        if is_future:
+            if is_short:
+                liq_price = entry_price * (1 + 1 / leverage)
+            else:
+                liq_price = entry_price * (1 - 1 / leverage)
+            print(f"   Liquidation Price: ${liq_price:.6f}")
+        else:
+            liq_price = None
         
         use_custom = tp is not None and sl is not None
         if use_custom:
@@ -259,9 +281,9 @@ class valid_breakout:
         top_high = entry_price
         recent_low = entry_price
 
-        # 🔥 NEW: 10% protection state
+        # 🔥 10% protection state
         ten_pct_reached = False
-        locked_10pct_price = entry_price * 1.10
+        locked_10pct_price = entry_price * (0.90 if is_short else 1.10)
 
         try:
             while True:
@@ -276,16 +298,30 @@ class valid_breakout:
                     continue
                 
                 current_price = float(tick["price"])
-                profit_pct = ((current_price - entry_price) / entry_price) * 100
+                profit_pct = calc_profit_pct(current_price)
+
+                # 💀 LIQUIDATION CHECK (futures only)
+                if is_future and profit_pct <= -100:
+                    print(f"💀 {symbol}: LIQUIDATED at ${current_price:.6f}")
+                    self.paper_logger.log_exit(symbol, current_price, "LIQUIDATED")
+                    self.paper_logger.print_statistics()
+                    return
 
                 # Custom TP/SL from analysis (if provided)
                 if use_custom:
-                    if current_price <= sl:
+                    if is_short:
+                        sl_hit = current_price >= sl
+                        tp_hit = current_price <= tp
+                    else:
+                        sl_hit = current_price <= sl
+                        tp_hit = current_price >= tp
+
+                    if sl_hit:
                         print(f"🛑 {symbol}: CUSTOM STOP LOSS HIT at ${current_price:.6f}")
                         self.paper_logger.log_exit(symbol, current_price, f"SL: Hit ${sl:.6f}")
                         self.paper_logger.print_statistics()
                         return
-                    if current_price >= tp:
+                    if tp_hit:
                         print(f"🎯 {symbol}: CUSTOM TAKE PROFIT HIT at ${current_price:.6f}")
                         self.paper_logger.log_exit(symbol, current_price, f"TP: Hit ${tp:.6f}")
                         self.paper_logger.print_statistics()
@@ -293,12 +329,11 @@ class valid_breakout:
                     await asyncio.sleep(1)
                     continue
 
-                # 🔴 HARD STOP LOSS (still 2% here, you can change to 3%)
+                # 🔴 HARD STOP LOSS (2%)
                 if not profit_reached_2pct:
-                    distance_below_entry = ((entry_price - current_price) / entry_price) * 100
-                    if distance_below_entry >= 2.0:
-                        print(f"🛑 {symbol}: STOP LOSS HIT")
-                        self.paper_logger.log_exit(symbol, current_price, "SL: 2% below entry")
+                    if profit_pct <= -2.0:
+                        print(f"🛑 {symbol}: STOP LOSS HIT ({profit_pct:.2f}%)")
+                        self.paper_logger.log_exit(symbol, current_price, "SL: 2% loss")
                         self.paper_logger.print_statistics()
                         return
 
@@ -308,34 +343,40 @@ class valid_breakout:
                     print(f"✅ {symbol}: SL moved to BREAKEVEN")
 
                 # ⚖️ BREAKEVEN SL
-                if profit_reached_2pct and current_price <= entry_price:
+                if profit_reached_2pct and profit_pct <= 0:
                     print(f"🛑 {symbol}: BREAKEVEN SL HIT")
                     self.paper_logger.log_exit(symbol, current_price, "Breakeven SL")
                     self.paper_logger.print_statistics()
                     return
 
-                # 🔥 NEW: TRACK TOP PRICE ALWAYS
-                if current_price > top_high:
-                    top_high = current_price
+                # 🔥 TRACK TOP PRICE / BEST PROFIT
+                if is_short:
+                    if current_price < top_high:
+                        top_high = current_price  # best price for short = lowest
+                else:
+                    if current_price > top_high:
+                        top_high = current_price
 
-                # 🔥 NEW: ACTIVATE 10% PROTECTION
+                # 🔥 ACTIVATE 10% PROTECTION
                 if not ten_pct_reached and profit_pct >= 10.0:
                     ten_pct_reached = True
                     print(f"🔥 {symbol}: 10% reached → PROFIT LOCK ACTIVE")
 
-                # 🔥 NEW: 10% LOCK + TRAIL
+                # 🔥 10% LOCK + TRAIL
                 if ten_pct_reached:
-                    drawdown_from_top = ((top_high - current_price) / top_high) * 100
-                    drop_below_10pct = ((locked_10pct_price - current_price) / locked_10pct_price) * 100
+                    if is_short:
+                        drawdown_from_top = ((current_price - top_high) / top_high) * 100
+                        drop_below_10pct = ((current_price - locked_10pct_price) / locked_10pct_price) * 100
+                    else:
+                        drawdown_from_top = ((top_high - current_price) / top_high) * 100
+                        drop_below_10pct = ((locked_10pct_price - current_price) / locked_10pct_price) * 100
 
-                    # Exit if price drops 1% below locked 10%
                     if drop_below_10pct >= 1.0:
                         print(f"🔒 {symbol}: EXIT → Fell 1% below 10% profit")
                         self.paper_logger.log_exit(symbol, current_price, "TP Lock: 10% → -1%")
                         self.paper_logger.print_statistics()
                         return
 
-                    # Exit if price drops 3% from top
                     if drawdown_from_top >= 3.0:
                         print(f"🔒 {symbol}: EXIT → 3% drawdown from top")
                         self.paper_logger.log_exit(symbol, current_price, "TP Trail: 3% from top")
@@ -358,13 +399,20 @@ class valid_breakout:
 
                 # EARLY TP RANGE LOGIC (2%)
                 if tp_monitoring_active and not ten_pct_reached:
-                    if current_price > top_high:
-                        top_high = current_price
-                    if current_price < recent_low:
-                        recent_low = current_price
-
-                    range_pct = ((top_high - recent_low) / recent_low) * 100
-                    drawdown_from_top = ((top_high - current_price) / top_high) * 100
+                    if is_short:
+                        if current_price < top_high:
+                            top_high = current_price
+                        if current_price > recent_low:
+                            recent_low = current_price
+                        range_pct = ((recent_low - top_high) / top_high) * 100
+                        drawdown_from_top = ((current_price - top_high) / top_high) * 100
+                    else:
+                        if current_price > top_high:
+                            top_high = current_price
+                        if current_price < recent_low:
+                            recent_low = current_price
+                        range_pct = ((top_high - recent_low) / recent_low) * 100
+                        drawdown_from_top = ((top_high - current_price) / top_high) * 100
 
                     if range_pct >= 2.0 and drawdown_from_top >= 2.0:
                         print(f"🎯 {symbol}: TP HIT (2% range rule)")
@@ -426,8 +474,8 @@ class valid_breakout:
                 entry_price = float(tick["price"])
                 slot_id = len(self.paper_logger.active_trades)
                 
-                quantity = self.paper_logger.log_entry(symbol_name, slot_id, entry_price)
-                
+                quantity = self.paper_logger.log_entry(symbol_name, slot_id, entry_price, tp=tp, sl=sl)
+
                 if quantity is None:
                     return
                 

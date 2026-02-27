@@ -164,6 +164,35 @@ class PaperTradingLogger:
         with open(self.balance_file, 'w') as f:
             json.dump(data, f, indent=2)
     
+    def _migrate_csv_header(self):
+        """Add trade_mode, leverage, position_side, tp, sl columns to old CSV if missing."""
+        try:
+            with open(self.csv_file, 'r') as f:
+                reader = csv.reader(f)
+                rows = list(reader)
+            if not rows:
+                return
+            header = rows[0]
+            changed = False
+            if 'trade_mode' not in header:
+                header.extend(['trade_mode', 'leverage', 'position_side'])
+                for row in rows[1:]:
+                    row.extend(['spot', '1', 'long'])
+                changed = True
+                print("✅ Migrated paper_trades.csv → added trade_mode, leverage, position_side columns")
+            if 'tp' not in header:
+                header.extend(['tp', 'sl'])
+                for row in rows[1:]:
+                    row.extend(['', ''])
+                changed = True
+                print("✅ Migrated paper_trades.csv → added tp, sl columns")
+            if changed:
+                with open(self.csv_file, 'w', newline='') as f:
+                    writer = csv.writer(f)
+                    writer.writerows(rows)
+        except Exception as e:
+            print(f"⚠️ CSV migration error: {e}")
+    
     def _load_active_trades(self):
         """Load active trades from CSV"""
         if not os.path.exists(self.csv_file):
@@ -172,9 +201,13 @@ class PaperTradingLogger:
                 writer.writerow([
                     'timestamp', 'symbol', 'action', 'price', 'quantity', 
                     'position_size_usd', 'entry_price', 'profit_pct', 'profit_usd', 
-                    'exit_reason', 'status', 'slot_id', 'balance_after'
+                    'exit_reason', 'status', 'slot_id', 'balance_after',
+                    'trade_mode', 'leverage', 'position_side', 'tp', 'sl'
                 ])
             return
+        
+        # Migrate old CSV header if missing new columns
+        self._migrate_csv_header()
         
         df = pd.read_csv(self.csv_file)
         if df.empty:
@@ -185,12 +218,22 @@ class PaperTradingLogger:
             last_trade = symbol_trades.iloc[-1]
             
             if last_trade['status'] == 'OPEN':
+                tm = last_trade.get('trade_mode', 'spot')
+                lv = last_trade.get('leverage', 1)
+                ps = last_trade.get('position_side', 'long')
+                tp_val = last_trade.get('tp', None)
+                sl_val = last_trade.get('sl', None)
                 self.active_trades[symbol] = {
                     'slot_id': int(last_trade['slot_id']),
                     'entry_price': float(last_trade['entry_price']),
                     'quantity': float(last_trade['quantity']),
                     'position_size': float(last_trade['position_size_usd']),
-                    'entry_time': last_trade['timestamp']
+                    'entry_time': last_trade['timestamp'],
+                    'trade_mode': str(tm) if pd.notna(tm) else 'spot',
+                    'leverage': int(lv) if pd.notna(lv) else 1,
+                    'position_side': str(ps) if pd.notna(ps) else 'long',
+                    'tp': float(tp_val) if pd.notna(tp_val) else None,
+                    'sl': float(sl_val) if pd.notna(sl_val) else None,
                 }
         
         if self.active_trades:
@@ -232,7 +275,7 @@ class PaperTradingLogger:
             return False
         return True
     
-    def log_entry(self, symbol, slot_id, entry_price, custom_amount=None):
+    def log_entry(self, symbol, slot_id, entry_price, custom_amount=None, trade_mode='spot', leverage=1, position_side='long', tp=None, sl=None):
 
         if not self.can_enter_trade():
             print(f"\n❌ PAPER TRADE REJECTED: No free slots ({len(self.active_trades)}/{self.max_slots})\n")
@@ -247,32 +290,52 @@ class PaperTradingLogger:
         
         timestamp = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
         position_size = float(custom_amount) if custom_amount else self.slot_value
-        quantity = position_size / entry_price
+        quantity = position_size / entry_price  # margin-based qty
         
         self.active_trades[symbol] = {
             'slot_id': slot_id,
             'entry_price': entry_price,
             'quantity': quantity,
             'position_size': position_size,
-            'entry_time': timestamp
+            'entry_time': timestamp,
+            'trade_mode': trade_mode,
+            'leverage': int(leverage),
+            'position_side': position_side,
+            'tp': float(tp) if tp is not None else None,
+            'sl': float(sl) if sl is not None else None,
         }
         
-        asyncio.create_task(send_message(f"BUY TRADE PLACED: {symbol} @ {entry_price}"))
+        is_future = trade_mode == 'future'
+        lvg_capital = position_size * leverage if is_future else position_size
+        side_label = position_side.upper() if is_future else 'SPOT'
+        action = f"MARKET_{'SELL' if position_side == 'short' else 'BUY'}" if is_future else 'MARKET_BUY'
+        
+        asyncio.create_task(send_message(
+            f"{side_label} TRADE PLACED: {symbol} @ {entry_price}"
+            + (f" | {leverage}x | Effective: ${lvg_capital:.2f}" if is_future else "")
+        ))
         # Append to CSV
         with open(self.csv_file, 'a', newline='') as f:
             writer = csv.writer(f)
             writer.writerow([
-                timestamp, symbol, 'MARKET_BUY', entry_price, quantity,
-                position_size, entry_price, 0.0, 0.0, '', 'OPEN', slot_id, self.current_balance
+                timestamp, symbol, action, entry_price, quantity,
+                position_size, entry_price, 0.0, 0.0, '', 'OPEN', slot_id, self.current_balance,
+                trade_mode, leverage, position_side,
+                tp if tp is not None else '', sl if sl is not None else ''
             ])
         
         self._save_balance()
         
-        print(f"\n📊 PAPER MARKET BUY EXECUTED")
+        mode_str = f"FUTURE {position_side.upper()} {leverage}x" if is_future else "SPOT"
+        print(f"\n📊 PAPER {mode_str} TRADE EXECUTED")
         print(f"   Symbol: {symbol}")
         print(f"   Price: ${entry_price:.6f}")
+        print(f"   Margin: ${position_size:.2f}")
+        if is_future:
+            print(f"   Leverage: {leverage}x | Effective Capital: ${lvg_capital:.2f}")
+            liq_price = entry_price * (1 - 1/leverage) if position_side == 'long' else entry_price * (1 + 1/leverage)
+            print(f"   Liquidation Price: ${liq_price:.6f}")
         print(f"   Quantity: {quantity:.8f}")
-        print(f"   Position Size: ${position_size:.2f}")
         print(f"   Timestamp: {timestamp}")
         print(f"   Account Balance: ${self.current_balance:.2f}")
         print(f"   Slots: {len(self.active_trades)}/{self.max_slots} used\n")
@@ -283,6 +346,7 @@ class PaperTradingLogger:
         """
         Log MARKET SELL order
         Updates account balance with P&L
+        Handles futures leverage and short positions
         """
         if symbol not in self.active_trades:
             print(f"\n⚠️ PAPER TRADE ERROR: No active position for {symbol}\n")
@@ -293,29 +357,53 @@ class PaperTradingLogger:
         
         entry_price = trade['entry_price']
         quantity = trade['quantity']
-        position_size = trade['position_size']
+        position_size = trade['position_size']  # margin amount
+        trade_mode = trade.get('trade_mode', 'spot')
+        leverage = trade.get('leverage', 1)
+        position_side = trade.get('position_side', 'long')
         
-        # Calculate P&L
-        profit_pct = ((exit_price - entry_price) / entry_price) * 100
-        profit_usd = (exit_price - entry_price) * quantity
+        # Calculate P&L based on trade mode
+        if trade_mode == 'future':
+            if position_side == 'short':
+                raw_pct = ((entry_price - exit_price) / entry_price) * 100
+            else:
+                raw_pct = ((exit_price - entry_price) / entry_price) * 100
+            profit_pct = raw_pct * leverage
+            profit_usd = position_size * (profit_pct / 100)
+        else:
+            profit_pct = ((exit_price - entry_price) / entry_price) * 100
+            profit_usd = (exit_price - entry_price) * quantity
+        
+        # Cap loss at -100% (liquidation) for futures
+        if trade_mode == 'future' and profit_pct <= -100:
+            profit_pct = -100.0
+            profit_usd = -position_size
         
         # UPDATE ACCOUNT BALANCE
         self.current_balance += profit_usd
         self.slot_value = self.current_balance / self.max_slots
         
+        is_future = trade_mode == 'future'
+        mode_label = f"FUTURE {position_side.upper()} {leverage}x" if is_future else "SPOT"
+        
         asyncio.create_task(send_message(
-            f"SELL TRADE CLOSED: {symbol}\n"
+            f"{mode_label} CLOSED: {symbol}\n"
             f"Entry: {entry_price}\nExit: {exit_price}\n"
             f"PnL: {profit_pct:+.2f}%  (${profit_usd:+.2f})"
         ))
       
         # Append to CSV
+        action = f"MARKET_{'BUY' if position_side == 'short' else 'SELL'}" if is_future else 'MARKET_SELL'
+        tp_val = trade.get('tp', '')
+        sl_val = trade.get('sl', '')
         with open(self.csv_file, 'a', newline='') as f:
             writer = csv.writer(f)
             writer.writerow([
-                timestamp, symbol, 'MARKET_SELL', exit_price, quantity,
+                timestamp, symbol, action, exit_price, quantity,
                 position_size, entry_price, profit_pct, profit_usd, exit_reason,
-                'CLOSED', trade['slot_id'], self.current_balance
+                'CLOSED', trade['slot_id'], self.current_balance,
+                trade_mode, leverage, position_side,
+                tp_val if tp_val is not None else '', sl_val if sl_val is not None else ''
             ])
         
         self._save_balance()
@@ -329,11 +417,14 @@ class PaperTradingLogger:
         
         # Print result
         result_emoji = "🟢" if profit_pct > 0 else "🔴" if profit_pct < 0 else "⚪"
+        liq_label = " [LIQUIDATED]" if (is_future and profit_pct <= -100) else ""
         
-        print(f"\n{result_emoji} PAPER MARKET SELL EXECUTED")
+        print(f"\n{result_emoji} PAPER {mode_label} CLOSED{liq_label}")
         print(f"   Symbol: {symbol}")
         print(f"   Entry: ${entry_price:.6f} → Exit: ${exit_price:.6f}")
-        print(f"   Position Size: ${position_size:.2f}")
+        print(f"   Margin: ${position_size:.2f}")
+        if is_future:
+            print(f"   Leverage: {leverage}x | Effective: ${position_size * leverage:.2f}")
         print(f"   Profit/Loss: {profit_pct:+.2f}% (${profit_usd:+.2f})")
         print(f"   Exit Reason: {exit_reason}")
         print(f"   Timestamp: {timestamp}")
