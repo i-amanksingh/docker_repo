@@ -33,7 +33,10 @@ class api_data:
         ssl_context.verify_mode = ssl.CERT_NONE
         
         connector = aiohttp.TCPConnector(ssl=ssl_context)
-        self.session = aiohttp.ClientSession(connector=connector)
+        self.session = aiohttp.ClientSession(
+            connector=connector,
+            headers={"Accept-Encoding": "gzip, deflate"},
+        )
         return self
     
     async def __aexit__(self ,exc_type, exc, tb):
@@ -65,7 +68,11 @@ class api_data:
                 ssl_context.verify_mode = ssl.CERT_NONE
                 connector = aiohttp.TCPConnector(ssl=ssl_context, limit=100, ttl_dns_cache=60)
                 timeout = aiohttp.ClientTimeout(total=3.0, connect=1.0, sock_read=2.0)
-                self.session = aiohttp.ClientSession(connector=connector, timeout=timeout)
+                self.session = aiohttp.ClientSession(
+                    connector=connector,
+                    timeout=timeout,
+                    headers={"Accept-Encoding": "gzip, deflate"},
+                )
 
         retries = 2
         backoff = 0.15
@@ -76,7 +83,7 @@ class api_data:
                 if method == "GET":
                     async with self.session.get(url, params=params, headers=headers) as response:
                         text = await response.text()
-                        if response.status == 200:
+                        if response.status == 200:                    
                             return await response.json()
                         else:
                             print(f"API Error {response.status}: {endpoint} | Response: {text}")
@@ -226,6 +233,7 @@ class api_data:
         url = f"{endpoint}?{query}&signature={signature}"
         
         headers = {
+            "Accept-Encoding": "gzip, deflate",
             "X-MEXC-APIKEY": MEXC_API_KEY
         }
         
@@ -267,6 +275,7 @@ class api_data:
         signed_url = f"/api/v3/order?{query_string}&signature={signature}"
 
         headers = {
+            "Accept-Encoding": "gzip, deflate",
             "X-MEXC-APIKEY": MEXC_API_KEY,
             "Content-Type": "application/json"
         }
@@ -402,6 +411,7 @@ class api_data:
         url = f"{endpoint}?{query_string}&signature={signature}"
 
         headers = {
+            "Accept-Encoding": "gzip, deflate",
             "X-MEXC-APIKEY": MEXC_API_KEY
         }
 
@@ -411,6 +421,9 @@ class api_data:
     async def fetch_future_symbol(self): 
         url = "https://contract.mexc.com/api/v1/contract/detail"
         response = await self._make_request(endpoint=url)
+        # if not response:
+        #     return []
+        # print(response)    
         data = response.get("data", [])
         
         perpetual_swaps = [

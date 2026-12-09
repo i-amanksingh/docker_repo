@@ -53,18 +53,22 @@ If these are **not** set, real balance calls will raise a clear error, but paper
 
 ---
 
-### 4. Running the app (backend + frontend on same port)
+### 4. Running the app (`backend/main.py` entrypoint)
 
-From the project root:
+From the **project root** (`E:\full-stack-bot\first_webpage\webpage\project_bot`), you can start the app in either of these ways:
 
 ```bash
+# Option 1: run from backend folder
 cd backend
 python main.py
+
+# Option 2: run directly from project root
+python backend/main.py
 ```
 
-This starts:
+In both cases, this runs **`backend/main.py`**, which:
 
-- FastAPI server on **http://0.0.0.0:8000**
+- Starts the FastAPI server on **http://0.0.0.0:8000**
 - Background **Telegram bot**
 - Background scanner and paper‑trading logic
 
