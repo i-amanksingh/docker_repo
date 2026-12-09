@@ -1,0 +1,42 @@
+
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: project-bot
+
+spec:
+  replicas: 1
+
+  strategy:
+    type: Recreate
+
+  selector:
+    matchLabels:
+      app: project-bot
+
+  template:
+    metadata:
+      labels:
+        app: project-bot
+
+    spec:
+      containers:
+        - name: project-bot
+
+          image: amanksingh/project-bot:5
+          imagePullPolicy: Always
+
+          ports:
+            - name: http
+              containerPort: 8000
+              protocol: TCP
+
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "256Mi"
+
+            limits:
+              cpu: "1000m"
+              memory: "1Gi"

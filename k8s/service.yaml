@@ -1,0 +1,18 @@
+
+apiVersion: v1
+kind: Service
+
+metadata:
+  name: project-bot-service
+
+spec:
+  type: ClusterIP
+
+  selector:
+    app: project-bot
+
+  ports:
+    - name: http
+      protocol: TCP
+      port: 8000
+      targetPort: 8000

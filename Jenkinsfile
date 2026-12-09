@@ -1,13 +1,15 @@
+
 pipeline {
     agent any
 
     environment {
         DOCKER_IMAGE = "amanksingh/project-bot"
-        DOCKER_TAG   = "${env.BUILD_NUMBER}"
+        DOCKER_TAG = "${BUILD_NUMBER}"
     }
 
     stages {
-        stage('1. Checkout Code') {
+
+        stage('1. Checkout GitHub') {
             steps {
                 checkout scm
             }
@@ -15,39 +17,68 @@ pipeline {
 
         stage('2. Build Docker Image') {
             steps {
-                script {
-                    sh "docker build -t ${DOCKER_IMAGE}:${DOCKER_TAG} -t ${DOCKER_IMAGE}:latest ."
+                sh '''
+                    docker build \
+                    -t ${DOCKER_IMAGE}:${DOCKER_TAG} \
+                    -t ${DOCKER_IMAGE}:latest .
+                '''
+            }
+        }
+
+        stage('3. Push to Docker Hub') {
+            steps {
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'dockerhub-creds',
+                        usernameVariable: 'DOCKER_USER',
+                        passwordVariable: 'DOCKER_PASS'
+                    )
+                ]) {
+                    sh '''
+                        printf '%s' "$DOCKER_PASS" |
+                        docker login -u "$DOCKER_USER" --password-stdin
+
+                        docker push ${DOCKER_IMAGE}:${DOCKER_TAG}
+                        docker push ${DOCKER_IMAGE}:latest
+                    '''
                 }
             }
         }
 
-        stage('3. Push Image to Docker Hub') {
+        stage('4. Deploy to Kubernetes') {
             steps {
-                withCredentials([usernamePassword(
-                    credentialsId: 'dockerhub-creds',
-                    usernameVariable: 'DOCKER_USER',
-                    passwordVariable: 'DOCKER_PASS'
-                )]) {
-                    sh 'echo "$DOCKER_PASS" | docker login -u "$DOCKER_USER" --password-stdin'
-                    sh "docker push ${DOCKER_IMAGE}:${DOCKER_TAG}"
-                    sh "docker push ${DOCKER_IMAGE}:latest"
-                }
-            }
-        }
+                withCredentials([
+                    file(
+                        credentialsId: 'kubeconfig',
+                        variable: 'KUBECONFIG'
+                    )
+                ]) {
+                    sh '''
+                        echo "Checking Kubernetes connection..."
+                        kubectl get nodes
 
-        stage('4. Deploy Container on Docker') {
-            steps {
-                // Stop and remove old container if it exists, then launch the new one on port 8000
-                sh 'docker stop project-bot-container || true'
-                sh 'docker rm project-bot-container || true'
-                sh "docker run -d --name project-bot-container -p 8000:8000 --restart unless-stopped ${DOCKER_IMAGE}:${DOCKER_TAG}"
+                        echo "Updating Deployment image..."
+                        kubectl set image deployment/project-bot \
+                        project-bot=${DOCKER_IMAGE}:${DOCKER_TAG}
+
+                        echo "Waiting for rollout..."
+                        kubectl rollout status deployment/project-bot \
+                        --timeout=180s
+
+                        echo "Checking Pods..."
+                        kubectl get pods
+
+                        echo "Checking Services..."
+                        kubectl get services
+                    '''
+                }
             }
         }
     }
 
     post {
         always {
-            sh 'docker logout'
+            sh 'docker logout || true'
         }
     }
 }
